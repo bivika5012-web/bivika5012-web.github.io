@@ -1358,4 +1358,65 @@ if(old)old.remove();
 var b=document.getElementById('alaLangBtn2');
 if(b){b.style.setProperty('width','58px','important');b.style.setProperty('max-width','58px','important');}
 },300);
-</script
+</script<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Allsila Kag</title>
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+<style>
+body{font-family:sans-serif;margin:0;background:#111;color:#fff}
+header{padding:16px;background:#6b21a8;font-weight:bold}
+.card{background:#222;margin:12px;padding:12px;border-radius:12px}
+button{background:#a855f7;color:#fff;border:0;padding:10px 16px;border-radius:8px}
+input{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:0;box-sizing:border-box}
+</style>
+</head>
+<body>
+<header>Allsila Kag <span id="user"></span></header>
+<div class="card">
+<input id="title" placeholder="Ten san pham">
+<input id="price" type="number" placeholder="Gia Pi">
+<button onclick="postListing()">Dang tin</button>
+</div>
+<div id="list">Dang tai...</div>
+<script>
+const SB='https://uqcyxuqbxqcwiihzspaq.supabase.co';
+const KEY='sb_publishable_2-sxmIQx4l7NpdUYoY_nnQ_1hV6obXO';
+const EDGE=SB+'/functions/v1/pi-payment';
+let me=null;
+Pi.init({version:'2.0',sandbox:false});
+async function login(){
+  const auth=await Pi.authenticate(['username','payments'],onIncomplete);
+  me=auth.user.username;
+  document.getElementById('user').textContent='@'+me;
+}
+function onIncomplete(p){console.log('incomplete',p)}
+async function sb(path,opt={}){
+  const r=await fetch(SB+'/rest/v1/'+path,{...opt,headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json',Prefer:'return=representation'}});
+  return r.json();
+}
+async function load(){
+  const rows=await sb('listings?select=*&order=created_at.desc');
+  document.getElementById('list').innerHTML=rows.map(x=>
+   `<div class="card"><b>${x.title||''}</b><br>${x.price_pi||x.price||''} Pi<br>
+    <button onclick="buy('${x.id}','${x.seller_username||''}',${x.price_pi||x.price||0})">Mua</button></div>`).join('')||'Chua co tin nao';
+}
+async function postListing(){
+  await sb('listings',{method:'POST',body:JSON.stringify({title:title.value,price_pi:+price.value,seller_username:me})});
+  load();
+}
+async function buy(id,seller,amount){
+  const order=await sb('orders',{method:'POST',body:JSON.stringify({listing_id:String(id),buyer_username:me,seller_username:seller,amount_pi:amount,status:'pending_payment'})});
+  Pi.createPayment({amount,memo:'Order '+order[0].id,metadata:{orderId:order[0].id}},{
+    onReadyForServerApproval:pid=>fetch(EDGE,{method:'POST',body:JSON.stringify({action:'approve',paymentId:pid})}),
+    onReadyForServerCompletion:(pid,txid)=>fetch(EDGE,{method:'POST',body:JSON.stringify({action:'complete',paymentId:pid,txid})}),
+    onCancel:()=>alert('Da huy'),
+    onError:e=>alert('Loi: '+e)
+  });
+}
+login().then(load).catch(e=>{document.getElementById('list').textContent='Mo trong Pi Browser de dang nhap';load();});
+</script>
+</body>
+</html>
